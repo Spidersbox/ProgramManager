@@ -22,6 +22,7 @@
 #include <QMimeData>
 #include <QUrl>
 #include <QRegularExpression>
+#include <QSpinBox>
 
 #if QT_VERSION < 0x060000
   #include <QDesktopWidget>
@@ -113,6 +114,7 @@ void MainWindow::createActions()
   newItem->setToolTip(tr("Create a new Item"));
 
   fontSizeAction = new QAction(tr("Icon &Font Size..."), this);
+  gridSizeAction = new QAction(tr("Icon &Grid Size..."), this);
 
   toggleHideAction = new QAction(tr("&Show / Hide"), this);
   toggleHideAction->setToolTip(tr("Show or hide"));
@@ -125,6 +127,7 @@ void MainWindow::createActions()
   connect(newGroup, SIGNAL(triggered()), this, SLOT(groupClicked()));
   connect(newItem, SIGNAL(triggered()), this, SLOT(itemClicked()));
   connect(fontSizeAction, SIGNAL(triggered()), this, SLOT(fontSizeClicked()));
+  connect(gridSizeAction, SIGNAL(triggered()), this, SLOT(gridSizeClicked()));
   connect(toggleHideAction, SIGNAL(triggered()), this, SLOT(toggleHidden()));
   connect(quitAction, SIGNAL(triggered()), qApp, SLOT(quit()));
   connect(qApp, SIGNAL(aboutToQuit()), this, SLOT(saveGroupsToIni()));
@@ -148,6 +151,7 @@ void MainWindow::createMenuBar()
   submenu->addAction(newGroup);
   submenu->addAction(newItem);
   settings->addAction(fontSizeAction);
+  settings->addAction(gridSizeAction);
 
 }
 
@@ -171,8 +175,6 @@ void MainWindow::createTrayIcon()
 
   trayIconMenu->addAction(toggleHideAction);
   trayIconMenu->addSeparator();
-//  trayIconMenu->addAction(openConfigAction);
-//  trayIconMenu->addAction(optionsAction);
 
 #ifndef Q_OS_MAC // This is built-in on Mac
 //  trayIconMenu->addSeparator();
@@ -182,8 +184,6 @@ void MainWindow::createTrayIcon()
   connect(trayIcon, SIGNAL(activated(QSystemTrayIcon::ActivationReason)), this,
                     SLOT(trayIconActivated(QSystemTrayIcon::ActivationReason)));
   trayIcon->show();
-
-//  notificator=new Notificator(qApp->applicationName(), trayIcon);
 }
 
 //-----------------------------------------------------------------------------------------
@@ -260,6 +260,58 @@ void MainWindow::fontSizeClicked()
 }
 
 //-----------------------------------------------------------------------------------------
+void MainWindow::gridSizeClicked()
+{
+  QDialog dlg(this);
+  dlg.setWindowTitle(tr("Icon Grid Spacing"));
+
+  QSpinBox *widthSpin = new QSpinBox(&dlg);
+  widthSpin->setRange(32, 256);
+  widthSpin->setSingleStep(4);
+  widthSpin->setValue(gridWidth);
+  widthSpin->setSuffix(tr(" px"));
+
+  QSpinBox *heightSpin = new QSpinBox(&dlg);
+  heightSpin->setRange(32, 256);
+  heightSpin->setSingleStep(4);
+  heightSpin->setValue(gridHeight);
+  heightSpin->setSuffix(tr(" px"));
+
+  QFormLayout *form = new QFormLayout();
+  form->addRow(tr("Horizontal Spacing (Width):"), widthSpin);
+  form->addRow(tr("Vertical Spacing (Height):"), heightSpin);
+
+  QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok |                                   QDialogButtonBox::Cancel, &dlg);
+
+  connect(buttons, SIGNAL(accepted()), &dlg, SLOT(accept()));
+  connect(buttons, SIGNAL(rejected()), &dlg, SLOT(reject()));
+
+  QVBoxLayout *mainLayout = new QVBoxLayout(&dlg);
+  mainLayout->addLayout(form);
+  mainLayout->addWidget(buttons);
+
+  if (dlg.exec() == QDialog::Accepted)
+  {
+    gridWidth = widthSpin->value();
+    gridHeight = heightSpin->value();
+
+    // Update all currently open group windows immediately
+    for (QMdiSubWindow *sub : mdiArea->subWindowList())
+    {
+      GroupListWidget *groupList = static_cast<GroupListWidget*>(sub->widget());
+      if (groupList)
+      {
+        groupList->setGridSize(QSize(gridWidth, gridHeight));
+        groupList->doItemsLayout();
+      }
+    }
+
+    changed = 1;
+    saveGroupsToIni();
+  }
+}
+
+//-----------------------------------------------------------------------------------------
 void MainWindow::groupClicked()
 {
   bool ok;
@@ -278,7 +330,7 @@ void MainWindow::groupClicked()
     return; // User clicked Cancel or left it blank
   }
 
-  // 1. Create the icon list (just like ui->listWidget in your MP3 player)
+  // 1. Create the icon list
   GroupListWidget *groupList = new GroupListWidget();
 
   QFont f = groupList->font();
@@ -286,11 +338,10 @@ void MainWindow::groupClicked()
   groupList->setFont(f);
 
   groupList->setViewMode(QListView::IconMode);
-  groupList->setMovement(QListView::Snap);        // Pop icons into grid slots when added/dragged
-  groupList->setResizeMode(QListView::Fixed);     // We will trigger layout manually in resizeEvent
-  groupList->setGridSize(QSize(50, 45)); 
-//  groupList->setGridSize(QSize(84, 72));          // Adjust cell width/height to taste
+  groupList->setMovement(QListView::Snap); // Pop icons into grid slots when added/dragged
+  groupList->setResizeMode(QListView::Fixed); // trigger layout manually in resizeEvent
 
+  groupList->setGridSize(QSize(gridWidth, gridHeight));
   groupList->setDragEnabled(true);
   groupList->setAcceptDrops(true);
   groupList->setDropIndicatorShown(true);
@@ -313,7 +364,6 @@ Qt::WindowFlags flags = Qt::SubWindow
                      | Qt::WindowMinimizeButtonHint;
 
   QMdiSubWindow *subWindow = mdiArea->addSubWindow(groupList, flags);
-//  QMdiSubWindow *subWindow = mdiArea->addSubWindow(groupList);
   subWindow->setWindowTitle(groupName.trimmed());
   subWindow->resize(320, 240);
   subWindow->show();
@@ -467,6 +517,8 @@ void MainWindow::addItem(GroupListWidget *targetGroup, const QString &filePath,
   {
     targetGroup->setPos(targetGroup->count() - 1, dropPos);
   }
+  targetGroup->doItemsLayout();
+  saveGroupsToIni();  
 }
 
 //-----------------------------------------------------------------------------------------
@@ -479,11 +531,23 @@ void MainWindow::loadGroupsFromIni()
   // 1. Load MainWindow Form Options
   ini.beginGroup("Form Options");
 
-  QStringList winSize = ini.value("Window Size", "800X600").toString().split('X', Qt::SkipEmptyParts);
-  QStringList winPos  = ini.value("Window Location", "100X100").toString().split('X', Qt::SkipEmptyParts);
+  QStringList winSize = ini.value("Window Size", "800X600")
+                        .toString().split('X', Qt::SkipEmptyParts);
+
+  QStringList winPos  = ini.value("Window Location", "100X100")
+                        .toString().split('X', Qt::SkipEmptyParts);
+
   if (winSize.size() == 2) resize(winSize[0].toInt(), winSize[1].toInt());
   if (winPos.size() == 2)  move(winPos[0].toInt(), winPos[1].toInt());
   iconFontSize = ini.value("IconFontSize", 9).toInt();
+  QStringList gGrid = ini.value("GridSize", "50X45").toString()
+                      .split('X',   Qt::SkipEmptyParts);
+
+  if (gGrid.size() == 2)
+  {
+    gridWidth = gGrid[0].toInt();
+    gridHeight = gGrid[1].toInt();
+  }
 
   ini.endGroup();
 
@@ -497,8 +561,12 @@ void MainWindow::loadGroupsFromIni()
   {
     ini.beginGroup(QString("Group%1").arg(g));
     QString groupName = ini.value("Name", "Group").toString();
-    QStringList gSize = ini.value("Window Size", "320X240").toString().split('X', Qt::SkipEmptyParts);
-    QStringList gPos  = ini.value("Window Location", "0X0").toString().split('X', Qt::SkipEmptyParts);
+    QStringList gSize = ini.value("Window Size", "320X240")
+                        .toString().split('X', Qt::SkipEmptyParts);
+
+    QStringList gPos  = ini.value("Window Location", "0X0")
+    .toString().split('X', Qt::SkipEmptyParts);
+
     int iconCount     = ini.value("Icons", 0).toInt();
 
     // Create the QListWidget for this group
@@ -509,11 +577,10 @@ void MainWindow::loadGroupsFromIni()
     groupList->setFont(f);
 
     groupList->setViewMode(QListView::IconMode);
-    groupList->setMovement(QListView::Snap);        // Pop icons into grid slots when added/dragged
-    groupList->setResizeMode(QListView::Fixed);     // We will trigger layout manually in resizeEvent
-  groupList->setGridSize(QSize(50,45)); 
-//    groupList->setGridSize(QSize(84, 72));          // Adjust cell width/height to taste
+    groupList->setMovement(QListView::Snap); // Pop icons into grid when added/dragged
+    groupList->setResizeMode(QListView::Fixed); // trigger layout manually in resizeEvent
 
+    groupList->setGridSize(QSize(gridWidth, gridHeight));
     groupList->setDragEnabled(true);
     groupList->setAcceptDrops(true);
     groupList->setDropIndicatorShown(true);
@@ -536,7 +603,6 @@ void MainWindow::loadGroupsFromIni()
                      | Qt::WindowMinimizeButtonHint;
 
     QMdiSubWindow *subWindow = mdiArea->addSubWindow(groupList, flags);
-//    QMdiSubWindow *subWindow = mdiArea->addSubWindow(groupList);
     subWindow->setWindowTitle(groupName);
     if (gSize.size() == 2) subWindow->resize(gSize[0].toInt(), gSize[1].toInt());
     if (gPos.size() == 2)  subWindow->move(gPos[0].toInt(), gPos[1].toInt());
@@ -623,7 +689,7 @@ void MainWindow::saveGroupsToIni()
   ini.setValue("Window Size", QString("%1X%2").arg(width()).arg(height()));
   ini.setValue("Window Location", QString("%1X%2").arg(x()).arg(y()));
   ini.setValue("IconFontSize", iconFontSize);
-
+  ini.setValue("GridSize", QString("%1X%2").arg(gridWidth).arg(gridHeight));
   ini.endGroup();
 
   // 2. Get all sub-windows and write total count
@@ -671,6 +737,7 @@ void MainWindow::saveGroupsToIni()
 
     ini.endGroup();
   }
+  changed=0;
 }
 
 //-----------------------------------------------------------------------------------------
@@ -740,7 +807,6 @@ void MainWindow::on_groupContextMenu(const QPoint &pos)
   if (!groupList) return;
 
   QListWidgetItem *clickedItem = groupList->itemAt(pos);
-//  if (!clickedItem) return; // Right-clicked empty space
   if (!clickedItem)
   {
     QMdiSubWindow *subWindow = qobject_cast<QMdiSubWindow*>(groupList->parentWidget());
@@ -769,6 +835,7 @@ void MainWindow::on_groupContextMenu(const QPoint &pos)
       if (ok && !newName.trimmed().isEmpty())
       {
         subWindow->setWindowTitle(newName.trimmed());
+        changed=1;
       }
     }
     else if (chosen == deleteGroupAct)
@@ -784,9 +851,11 @@ void MainWindow::on_groupContextMenu(const QPoint &pos)
       {
         mdiArea->removeSubWindow(subWindow);
         subWindow->deleteLater();
+        changed=1;
       }
     }
-  return;
+    if(changed) saveGroupsToIni();
+    return;
   }
 
   QMenu contextMenu(this);
@@ -811,8 +880,10 @@ void MainWindow::on_groupContextMenu(const QPoint &pos)
     if (reply == QMessageBox::Yes)
     {
       delete groupList->takeItem(groupList->row(clickedItem));
+      changed=1;
     }
   }
+  if(changed) saveGroupsToIni();
 }
 
 //-----------------------------------------------------------------------------------------
@@ -847,15 +918,13 @@ void MainWindow::editItemProperties(QListWidgetItem *item)
 
   connect(browseOpenBtn, &QPushButton::clicked, [&]()
   {
-    QString f = QFileDialog::getOpenFileName(&dialog, tr("Select Application"), "/usr/bin");
+    QString f = QFileDialog::getOpenFileName(&dialog, tr("Select Application"),                              "/usr/bin");
+
     if (!f.isEmpty()) openWithEdit->setText(f);
   });
 
   connect(browseIconBtn, &QPushButton::clicked, [&]()
   {
-//    QString f = QFileDialog::getOpenFileName(&dialog, tr("Select Icon"), iconEdit->text(),
-//                                 tr("Icons & Images (*.png *.ico *.svg *.xpm *.exe);;All Files (*)"));
-//    if (!f.isEmpty()) iconEdit->setText(f);
     QString currentPath = iconEdit->text().trimmed();
     if (pickIconDialog(currentPath, currentIconIndex, selectedIcon))
     {
@@ -878,7 +947,8 @@ void MainWindow::editItemProperties(QListWidgetItem *item)
   form->addRow(tr("Open With:"), makeBrowseRow(openWithEdit, browseOpenBtn));
   form->addRow(tr("Icon Path:"), makeBrowseRow(iconEdit, browseIconBtn));
 
-  QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  QDialogButtonBox *buttons = new QDialogButtonBox(QDialogButtonBox::Ok |                                   QDialogButtonBox::Cancel, &dialog);
+
   connect(buttons, SIGNAL(accepted()), &dialog, SLOT(accept()));
   connect(buttons, SIGNAL(rejected()), &dialog, SLOT(reject()));
 
@@ -896,26 +966,13 @@ void MainWindow::editItemProperties(QListWidgetItem *item)
     item->setData(IconPathRole, newIconPath);
     item->setData(IconIndexRole, currentIconIndex);
 
-    // Update the visual icon immediately
-//    if (!newIconPath.isEmpty())
-//    {
-//      QIcon customIcon = QIcon::fromTheme(newIconPath, QIcon(newIconPath));
-//      if (customIcon.isNull())
-//      {
-//        QFileIconProvider provider;
-//        customIcon = provider.icon(QFileInfo(newIconPath));
-//      }
-//      if (!customIcon.isNull())
-//      {
-//        item->setIcon(customIcon);
-//      }
-//    }
- // If the user picked an icon from the grid, apply it immediately;
+    // If the user picked an icon from the grid, apply it immediately;
     // otherwise resolve whatever path/theme name they typed into iconEdit
     if (!selectedIcon.isNull() && newIconPath == item->data(IconPathRole).toString())
     {
       item->setIcon(selectedIcon);
     }
+    saveGroupsToIni();
   }
 }
 

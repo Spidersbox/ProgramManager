@@ -39,16 +39,19 @@ public:
   QSystemTrayIcon *trayIcon;
 
   int groupCount;
-  int iconFontSize = 9;
+  int iconFontSize=9;
+  int gridWidth = 50;
+  int gridHeight = 45;
+
+  int changed=0;
 
   void loadGroupsFromIni();
-//  void saveGroupsToIni();
   void createActions();
   void createMenuBar();
   void createTrayIcon();
   void editItemProperties(QListWidgetItem *item);
 
- QString resolveShortcutChain(const QString &initialPath);
+  QString resolveShortcutChain(const QString &initialPath);
 
   QList<QIcon> extractIconsFromFile(const QString &filePath);
 
@@ -63,20 +66,19 @@ public:
   QAction *newGroup;
   QAction *newItem;
   QAction *fontSizeAction;
+  QAction *gridSizeAction;
   QAction *toggleHideAction;
   QAction *quitAction;
 
 private slots:
-  // Your classic event handler function
   void on_programDoubleClicked(QListWidgetItem *item);
   void on_fileDropped(GroupListWidget *targetGroup, const QString &filePath, const QPoint &dropPos);
   void on_groupContextMenu(const QPoint &pos);
   void on_mdiContextMenu(const QPoint &pos);
   void groupClicked();
   void itemClicked();
-//  void quitClicked();
-//  void shutdownClicked();
   void fontSizeClicked();
+  void gridSizeClicked();
   void saveGroupsToIni();
   void showNormalIfMinimized(bool fToggleHidden = false);
   void toggleHidden();

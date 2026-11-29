@@ -70,6 +70,7 @@ protected:
     else
     {
       QListWidget::dropEvent(event);
+      doItemsLayout();
     }
   }
 
