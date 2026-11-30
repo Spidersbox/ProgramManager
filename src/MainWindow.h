@@ -44,6 +44,7 @@ public:
   int gridHeight = 45;
 
   int changed=0;
+  bool iniLoading;
 
   void loadGroupsFromIni();
   void createActions();
@@ -69,6 +70,8 @@ public:
   QAction *gridSizeAction;
   QAction *toggleHideAction;
   QAction *quitAction;
+  QAction *formCloseAction;
+  QAction *formExitAction;
 
 private slots:
   void on_programDoubleClicked(QListWidgetItem *item);

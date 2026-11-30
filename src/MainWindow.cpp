@@ -106,7 +106,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
 //-----------------------------------------------------------------------------------------
 void MainWindow::createActions()
 {
-  /** main menu actions */
+  /* main menu actions */
   newGroup = new QAction(tr("&Group"), this);
   newGroup->setToolTip(tr("Create a new Group"));
 
@@ -116,6 +116,10 @@ void MainWindow::createActions()
   fontSizeAction = new QAction(tr("Icon &Font Size..."), this);
   gridSizeAction = new QAction(tr("Icon &Grid Size..."), this);
 
+  formCloseAction=new QAction(tr("&Close to tray"), this);
+  formExitAction =new QAction(tr("E&xit close completely"), this);
+
+  /* tray icon actions */
   toggleHideAction = new QAction(tr("&Show / Hide"), this);
   toggleHideAction->setToolTip(tr("Show or hide"));
 
@@ -123,11 +127,14 @@ void MainWindow::createActions()
   quitAction->setToolTip(tr("Quit application"));
   quitAction->setMenuRole(QAction::QuitRole);
 
-  /** main menu signals */
+  /* main menu signals */
   connect(newGroup, SIGNAL(triggered()), this, SLOT(groupClicked()));
   connect(newItem, SIGNAL(triggered()), this, SLOT(itemClicked()));
   connect(fontSizeAction, SIGNAL(triggered()), this, SLOT(fontSizeClicked()));
   connect(gridSizeAction, SIGNAL(triggered()), this, SLOT(gridSizeClicked()));
+  connect(formCloseAction, SIGNAL(triggered()), this, SLOT(toggleHidden()));
+  connect(formExitAction, SIGNAL(triggered()), qApp, SLOT(quit()));
+
   connect(toggleHideAction, SIGNAL(triggered()), this, SLOT(toggleHidden()));
   connect(quitAction, SIGNAL(triggered()), qApp, SLOT(quit()));
   connect(qApp, SIGNAL(aboutToQuit()), this, SLOT(saveGroupsToIni()));
@@ -152,6 +159,9 @@ void MainWindow::createMenuBar()
   submenu->addAction(newItem);
   settings->addAction(fontSizeAction);
   settings->addAction(gridSizeAction);
+  settings->addSeparator();
+  settings->addAction(formCloseAction);
+  settings->addAction(formExitAction);
 
 }
 
@@ -518,12 +528,15 @@ void MainWindow::addItem(GroupListWidget *targetGroup, const QString &filePath,
     targetGroup->setPos(targetGroup->count() - 1, dropPos);
   }
   targetGroup->doItemsLayout();
-  saveGroupsToIni();  
+
+  if(!iniLoading)
+    saveGroupsToIni();  
 }
 
 //-----------------------------------------------------------------------------------------
 void MainWindow::loadGroupsFromIni()
 {
+  iniLoading=true;
   // Use a local INI file (behaves just like Borland's TIniFile)
   QString iniPath = QCoreApplication::applicationDirPath() + "/progman.ini";
   QSettings ini(iniPath, QSettings::IniFormat);
@@ -673,6 +686,7 @@ void MainWindow::loadGroupsFromIni()
 
     subWindow->show();
     ini.endGroup();
+    iniLoading=false;
   }
 }
 
