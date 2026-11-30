@@ -6,6 +6,11 @@ Organize applications, scripts, games, and documents into movable MDI group wind
 
 ![Program Manager Screenshot](docs/progman.png)
 
+> **Important: Program Manager Organizes Links, Not Copies**<br>
+> Dragging a file, folder, or program into a group only creates a shortcut pointing to its original location on your drive.<br>
+> **Do not** drag a program or folder into Program Manager and then delete the original from your computer—if you delete the source file or folder, it will be gone from your system and the link in Program Manager will no longer work.
+<br>
+
 ## Features
 
 * **Classic MDI Group Windows:** Organize shortcuts into individual, resizable sub-windows inside an MDI workspace (`QMdiArea`) with accidental-close protection.
