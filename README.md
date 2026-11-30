@@ -4,7 +4,12 @@ A lightweight, cross-platform desktop launcher inspired by the classic Windows 3
 
 Organize applications, scripts, games, and documents into movable MDI group windows with snap-to-grid icons, persistent `progman.ini` layouts, and system tray integration—without relying on modern desktop clutter.
 
-![Program Manager Screenshot](docs/screenshot.png)
+![Program Manager Screenshot](docs/progman.png)
+
+> **Important: Program Manager Organizes Links, Not Copies**<br>
+> Dragging a file, folder, or program into a group only creates a shortcut pointing to its original location on your drive.<br>
+> **Do not** drag a program or folder into Program Manager and then delete the original from your computer—if you delete the source file or folder, it will be gone from your system and the link in Program Manager will no longer work.
+<br>
 
 ## Features
 
